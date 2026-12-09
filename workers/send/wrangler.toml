@@ -1,0 +1,31 @@
+name = "henriksson-send"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "henriksson-support"
+database_id = "a9bb61a0-d5b4-40bc-ae8f-c86f2be7a3d2"
+migrations_dir = "migrations"
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+[vars]
+# HubSpot-användaren som svar i trådar skickas som: A-<userId>
+DEFAULT_SENDER_ACTOR_ID = "A-30973180"
+# Twilio-avsändare per marknad (+46 → SE, +44 → UK)
+TWILIO_FROM_SE = ""
+TWILIO_FROM_UK = ""
+# Mejladress som nya mejl skickas från per marknad
+SEND_AS_SE = "support@henriksson.com"
+SEND_AS_UK = "support@henriksson.com"
+
+# Hemligheter (sätts med `wrangler secret put` eller i Cloudflare, aldrig i repot):
+# HUBSPOT_TOKEN, MCP_SECRET, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, GOOGLE_SA_JSON, (snart) ANTHROPIC_API_KEY

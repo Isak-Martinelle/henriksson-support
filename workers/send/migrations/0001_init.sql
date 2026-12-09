@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), actor TEXT, type TEXT NOT NULL, market TEXT, channel TEXT, contact_id TEXT, ticket_id TEXT, thread_id TEXT, call_id TEXT, payload TEXT);
+CREATE INDEX IF NOT EXISTS ev_ts ON events(ts);
+CREATE INDEX IF NOT EXISTS ev_contact ON events(contact_id, ts);
+CREATE INDEX IF NOT EXISTS ev_ticket ON events(ticket_id);
+CREATE INDEX IF NOT EXISTS ev_type ON events(type, ts);
+CREATE TABLE IF NOT EXISTS missed_calls (call_id TEXT PRIMARY KEY, from_number TEXT, contact_id TEXT, market TEXT, call_at TEXT, detected_at TEXT, sms_sent_at TEXT, sms_status TEXT, assignee TEXT, status TEXT NOT NULL DEFAULT 'open', done_at TEXT, done_by TEXT);
+CREATE INDEX IF NOT EXISTS mc_status ON missed_calls(status, call_at);
+CREATE INDEX IF NOT EXISTS mc_number ON missed_calls(from_number, call_at);
+CREATE TABLE IF NOT EXISTS csat (id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id TEXT, ticket_id TEXT, phone TEXT, market TEXT, sent_at TEXT, score INTEGER, answered_at TEXT, comment TEXT, followup TEXT);
+CREATE INDEX IF NOT EXISTS csat_phone ON csat(phone, sent_at);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS calls (call_id TEXT PRIMARY KEY, ts TEXT, direction TEXT, status TEXT, duration INTEGER, number TEXT, line TEXT, market TEXT, owner_id TEXT, text TEXT, contact_id TEXT, ticket_id TEXT, is_new_lead INTEGER NOT NULL DEFAULT 0, match TEXT, caller_name TEXT, customer TEXT, category TEXT, summary TEXT, needs_action INTEGER, processed_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, error TEXT, done_at TEXT, done_by TEXT);
+CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts);
+CREATE INDEX IF NOT EXISTS calls_number ON calls(number, ts);
+CREATE INDEX IF NOT EXISTS calls_todo ON calls(processed_at, ts);
+CREATE INDEX IF NOT EXISTS calls_cat ON calls(category, ts);
