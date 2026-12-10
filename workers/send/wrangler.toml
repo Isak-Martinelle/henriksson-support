@@ -5,12 +5,13 @@ compatibility_date = "2026-11-01"
 # Production environment (support.henriksson.com)
 [env.production]
 routes = [
-  { pattern = "support.henriksson.com/*", zone_name = "henriksson.com" }
+  { pattern = "support.henriksson.com/*", zone_name = "henriksson.com" },
+  { pattern = "henriksson-support.pages.dev/*" }
 ]
 
 [env.production.vars]
 DEFAULT_SENDER_ACTOR_ID = "A-30973180"
-GOOGLE_REDIRECT_URI = "https://support.henriksson.com/auth/google/callback"
+GOOGLE_REDIRECT_URI = "https://henriksson-support.pages.dev/auth/google/callback"
 GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
 GOOGLE_CLIENT_SECRET = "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"
 TWILIO_FROM_SE = ""
