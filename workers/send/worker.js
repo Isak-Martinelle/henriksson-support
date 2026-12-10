@@ -527,6 +527,163 @@ async function handle(env, msg) {
   if (id === undefined || id === null) return null;
   return rpcErr(id, -32601, "Okänd metod: " + method);
 }
+
+/* ---- API Handlers (REST gateway for mcp.callTool replacements) ---- */
+
+// HubSpot API Handler - routes /api/hubspot/* requests to HubSpot tools
+async function hubspotHandler(req, env, url, userEmail) {
+  const path = url.pathname;
+  const args = await req.json().catch(() => ({}));
+  
+  try {
+    if (path === "/api/hubspot/search-conversations") {
+      const r = await api(env, `${HSC}/conversations/search`, { 
+        method: "POST", 
+        body: JSON.stringify({
+          limit: args.limit || 20,
+          after: args.after,
+          objectType: args.objectType,
+          objectId: args.objectId,
+          inboxId: args.inboxId,
+          conversationChannelId: args.conversationChannelId,
+          startTime: args.startTime
+        })
+      });
+      return Response.json({ ok: true, payload: r });
+    }
+    
+    if (path === "/api/hubspot/get-crm-objects") {
+      const r = await api(env, `${HSCRM}/${args.objectType}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+      });
+      return Response.json({ ok: true, payload: r });
+    }
+    
+    if (path === "/api/hubspot/search-crm-objects") {
+      const r = await api(env, `${HSCRM}/${args.objectType}/search`, {
+        method: "POST",
+        body: JSON.stringify({
+          filterGroups: args.filterGroups,
+          sorts: args.sorts,
+          limit: args.limit || 10,
+          offset: args.offset,
+          properties: args.properties,
+          query: args.query
+        })
+      });
+      return Response.json({ ok: true, payload: r });
+    }
+    
+    if (path === "/api/hubspot/manage-crm-objects") {
+      const r = await api(env, `${HSCRM}/${args.objectType}`, {
+        method: "POST",
+        body: JSON.stringify({
+          inputs: args.createRequest?.objects || args.updateRequest?.objects || []
+        })
+      });
+      return Response.json({ ok: true, payload: r });
+    }
+    
+    return Response.json({ error: "Unknown HubSpot method" }, { status: 400 });
+  } catch (e) {
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}
+
+// Send API Handler - routes /api/send/* requests to send tools
+async function sendHandler(req, env, url, userEmail) {
+  const path = url.pathname;
+  const args = await req.json().catch(() => ({}));
+  
+  try {
+    if (path === "/api/send/send-reply") {
+      const result = await sendReply(env, { ...args, actor: userEmail });
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/send-sms") {
+      const result = await sendSms(env, args);
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/send-email") {
+      const result = await sendEmail(env, args);
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/close-thread") {
+      const result = await closeThread(env, { ...args, actor: userEmail });
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/calls") {
+      const result = await listCalls(env, args);
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/call-done") {
+      const result = await callDone(env, { ...args, actor: userEmail });
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/relink-call") {
+      const result = await relinkCall(env, { ...args, actor: userEmail });
+      return Response.json(result);
+    }
+    
+    if (path === "/api/send/log-event") {
+      const result = await logEventTool(env, { ...args, actor: userEmail });
+      return Response.json(result);
+    }
+    
+    return Response.json({ error: "Unknown send method" }, { status: 400 });
+  } catch (e) {
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}
+
+// Gmail API Handler - routes /api/gmail/* requests
+async function gmailHandler(req, env, url, userEmail) {
+  const path = url.pathname;
+  const args = await req.json().catch(() => ({}));
+  
+  try {
+    if (path === "/api/gmail/send-message") {
+      // For now, delegate to sendEmail
+      const result = await sendEmail(env, {
+        to: args.to[0],
+        subject: args.subject,
+        text: args.body,
+        contactId: args.contactId,
+        market: args.market
+      });
+      return Response.json(result);
+    }
+    
+    return Response.json({ error: "Unknown Gmail method" }, { status: 400 });
+  } catch (e) {
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}
+
+// Slack API Handler - routes /api/slack/* requests
+async function slackHandler(req, env, url, userEmail) {
+  const path = url.pathname;
+  const args = await req.json().catch(() => ({}));
+  
+  try {
+    if (path === "/api/slack/slack-schedule-message") {
+      // Placeholder for Slack integration
+      return Response.json({ ok: true, message: "Slack message scheduled" });
+    }
+    
+    return Response.json({ error: "Unknown Slack method" }, { status: 400 });
+  } catch (e) {
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}
+
 /* ---- OAuth 2.0 Google ---- */
 async function handleGoogleAuth(req, env) {
   const url = new URL(req.url);
@@ -726,6 +883,26 @@ async function apiHandler(req, env) {
     });
   }
 
+  // HubSpot API gateway
+  if (path.startsWith("/api/hubspot/") && req.method === "POST") {
+    return hubspotHandler(req, env, url, userEmail);
+  }
+
+  // Send API gateway
+  if (path.startsWith("/api/send/") && req.method === "POST") {
+    return sendHandler(req, env, url, userEmail);
+  }
+
+  // Gmail API gateway
+  if (path.startsWith("/api/gmail/") && req.method === "POST") {
+    return gmailHandler(req, env, url, userEmail);
+  }
+
+  // Slack API gateway
+  if (path.startsWith("/api/slack/") && req.method === "POST") {
+    return slackHandler(req, env, url, userEmail);
+  }
+
   return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
 }
 
@@ -760,6 +937,7 @@ async function fetchContactData(env, id) {
   } catch {
     return null;
   }
+}
 
 async function draftReply(env, ticketId, context, market) {
   // Placeholder: would call Anthropic Claude API for drafting

@@ -347,6 +347,49 @@ const DEF_TPL = [
   {id:"t9", l:"Försäkring efter stöld", cat:"skada", n:"Beklaga det som hänt. Så här gör du skadeanmälan: [steg / försäkringspartner]. Kundens skyddsnivå: [nivå]. Polisanmälans nummer behövs."}
 ];
 const S = {sites:[], convs:new Map(), tri:{}, done:{}, claims:{}, contacts:{}, cfetch:new Set(), full:{}, notes:{}, kview:{}, tickets:{}, f:"wait", cat:"all", sel:null, dtab:"trad", cursor:{}, backfilled:{}, kb:"", kbMeta:{}, kbAt:0, bank:[], tpl:DEF_TPL.map(x => ({...x})), fb:[], drafts:{}, auto:{}, afail:{}, aCount:0, names:{}, mk:"all", me:null, busy:false, view:"list", nav:"svara", back:"svara", calls:[], cf:"today", csel:null, ch:{}, numMap:{}, autos:[], alog:{}, adue:{}, amsg:{}, want:null, loaded:false, kid:null, rawOpen:new Set()};
+
+// API Wrapper - replaces mcp.callTool() calls with REST API endpoints
+class APIClient {
+  constructor(baseUrl = "/api") {
+    this.baseUrl = baseUrl;
+  }
+
+  async callTool(server, toolName, args) {
+    const serverMap = {
+      "HubSpot": "hubspot",
+      "Henriksson Send": "send",
+      "Gmail": "gmail",
+      "Slack": "slack"
+    };
+    
+    const endpoint = serverMap[server];
+    if (!endpoint) throw new Error(`Unknown server: ${server}`);
+    
+    // Convert camelCase tool names to kebab-case for API
+    const toolPath = toolName.replace(/([A-Z])/g, "-$1").toLowerCase().replace(/^-/, "");
+    
+    const response = await fetch(`${this.baseUrl}/${endpoint}/${toolPath}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      credentials: "include" // Send session cookie
+    });
+    
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`API error (${response.status}): ${error}`);
+    }
+    
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+    
+    return data;
+  }
+}
+
+// Global API client instance
+const api = new APIClient();
+
 let mcp=null, sample=null, db=null, user=null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1895,8 +1938,14 @@ route();
     return;
   }
 
-  // Legacy Claude.ai support (prototyp)
-  if (window.claude && window.claude.use) {
+  // Set up API client to work like mcp.callTool() for existing code
+  if (!window.claude) {
+    // Use our new REST API-based client
+    mcp = api;
+    sample = null; // Placeholder
+    // db and user will be handled via API responses
+  } else if (window.claude && window.claude.use) {
+    // Legacy Claude.ai support (prototyp)
     [mcp, sample, db, user] = await Promise.all(["mcp","sample","db","user"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null)));
     if (user && user.id) { try { S.me = await user.id(); } catch {} }
     if (user && user.profiles && S.me) { try { const ps = await user.profiles([S.me]); S.myName = ((ps[S.me]||{}).name || "").split(" ")[0]; } catch {} }
