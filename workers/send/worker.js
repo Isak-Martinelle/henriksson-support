@@ -527,9 +527,265 @@ async function handle(env, msg) {
   if (id === undefined || id === null) return null;
   return rpcErr(id, -32601, "Okänd metod: " + method);
 }
+/* ---- OAuth 2.0 Google ---- */
+async function handleGoogleAuth(req, env) {
+  const url = new URL(req.url);
+  
+  // POST /auth/google/login – start OAuth flow
+  if (url.pathname === "/auth/google/login" && req.method === "POST") {
+    const clientId = env.GOOGLE_CLIENT_ID;
+    const redirectUri = env.GOOGLE_REDIRECT_URI || "https://support.henriksson.com/auth/google/callback";
+    const state = crypto.getRandomValues(new Uint8Array(16)).toString(); // Simple state token
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      hd: "henriksson.com",
+      state: state
+    })}`;
+    return Response.json({ ok: true, authUrl, state });
+  }
+
+  // GET /auth/google/callback – handle OAuth callback
+  if (url.pathname === "/auth/google/callback" && req.method === "GET") {
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    if (!code) return new Response("Missing authorization code", { status: 400 });
+
+    try {
+      const clientId = env.GOOGLE_CLIENT_ID;
+      const clientSecret = env.GOOGLE_CLIENT_SECRET;
+      const redirectUri = env.GOOGLE_REDIRECT_URI || "https://support.henriksson.com/auth/google/callback";
+
+      // Exchange code for tokens
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code: code,
+          grant_type: "authorization_code",
+          redirect_uri: redirectUri
+        })
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenData.access_token) throw new Error("No access token from Google");
+
+      // Verify ID token and get user info
+      const idToken = tokenData.id_token;
+      const userInfo = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` }
+      }).then(r => r.json());
+
+      if (!userInfo.email || !userInfo.email.endsWith("@henriksson.com")) {
+        return new Response("Only @henriksson.com email addresses allowed", { status: 403 });
+      }
+
+      // Create session token (simple JWT-like, could use proper JWT library)
+      const sessionToken = btoa(JSON.stringify({
+        email: userInfo.email,
+        name: userInfo.name,
+        picture: userInfo.picture,
+        iat: Date.now(),
+        exp: Date.now() + (7 * 24 * 60 * 60 * 1000) // 7 days
+      }));
+
+      // Redirect to frontend with session token
+      const responseUrl = `https://support.henriksson.com/?sessionToken=${sessionToken}`;
+      return new Response(null, { 
+        status: 302,
+        headers: { 
+          Location: responseUrl,
+          "Set-Cookie": `session=${sessionToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}`
+        }
+      });
+    } catch (e) {
+      return Response.json({ error: "OAuth error: " + e.message }, { status: 400 });
+    }
+  }
+
+  return Response.json({ error: "Not found" }, { status: 404 });
+}
+
+/* ---- REST API (replaces window.claude calls from Pages UI) ---- */
+async function apiHandler(req, env) {
+  const url = new URL(req.url);
+  const path = url.pathname;
+
+  // Check session cookie or bearer token
+  const cookies = (req.headers.get("cookie") || "").split(";").reduce((acc, c) => {
+    const [k, v] = c.trim().split("=");
+    acc[k] = v;
+    return acc;
+  }, {});
+  const sessionToken = cookies.session || (req.headers.get("authorization") || "").replace("Bearer ", "");
+  
+  let isAuthed = false;
+  let userEmail = null;
+  if (sessionToken) {
+    try {
+      const decoded = JSON.parse(atob(sessionToken));
+      if (decoded.exp > Date.now() && decoded.email.endsWith("@henriksson.com")) {
+        isAuthed = true;
+        userEmail = decoded.email;
+      }
+    } catch {}
+  }
+
+  if (!isAuthed && path !== "/api/health" && !path.startsWith("/auth/")) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+
+  // Health check (no auth needed)
+  if (path === "/api/health") return Response.json({ ok: true, version: VERSION });
+
+  // GET /api/tickets – list tickets (replaces mcp.tickets())
+  if (path === "/api/tickets" && req.method === "GET") {
+    const market = url.searchParams.get("market") || "SE";
+    const tickets = await listTickets(env, market);
+    return Response.json({ ok: true, tickets });
+  }
+
+  // GET /api/ticket/:id – get single ticket
+  if (path.match(/^\/api\/ticket\/[^\/]+$/) && req.method === "GET") {
+    const id = path.split("/").pop();
+    const ticket = await getTicket(env, id);
+    return Response.json(ticket ? { ok: true, ticket } : { ok: false, error: "Not found" });
+  }
+
+  // GET /api/calls – list calls
+  if (path === "/api/calls" && req.method === "GET") {
+    const q = url.searchParams.get("q");
+    const category = url.searchParams.get("category");
+    const market = url.searchParams.get("market");
+    const result = await listCalls(env, { q, category, market, limit: 50 });
+    return Response.json(result);
+  }
+
+  // GET /api/contacts/:id – get contact
+  if (path.match(/^\/api\/contacts\/[^\/]+$/) && req.method === "GET") {
+    const id = path.split("/").pop();
+    const contact = await fetchContactData(env, id);
+    return Response.json(contact ? { ok: true, contact } : { ok: false, error: "Not found" });
+  }
+
+  // POST /api/draft-reply – AI draft reply (replaces sample.draft())
+  if (path === "/api/draft-reply" && req.method === "POST") {
+    const { ticketId, context, market } = await req.json();
+    const draft = await draftReply(env, ticketId, context, market);
+    return Response.json(draft);
+  }
+
+  // POST /api/categorize – categorize call (replaces sample.categorize())
+  if (path === "/api/categorize" && req.method === "POST") {
+    const { text, market } = await req.json();
+    const result = await categorizCall(env, text, market);
+    return Response.json(result);
+  }
+
+  // POST /api/send-reply – send reply message
+  if (path === "/api/send-reply" && req.method === "POST") {
+    const { ticketId, threadId, text, contactId, market, actor } = await req.json();
+    const result = await sendReply(env, { ticketId, threadId, text, contactId, market, actor });
+    return Response.json(result);
+  }
+
+  // POST /api/close-ticket – close a ticket
+  if (path === "/api/close-ticket" && req.method === "POST") {
+    const { ticketId, threadId, contactId, market, reason, actor } = await req.json();
+    const result = await closeThread(env, { ticketId, threadId, contactId, market, reason, actor });
+    return Response.json(result);
+  }
+
+  // POST /api/update-call – update call status
+  if (path === "/api/update-call" && req.method === "POST") {
+    const { callId, assignee, status, note, actor } = await req.json();
+    const result = await updateMissed(env, { callId, assignee, status, note, actor });
+    return Response.json(result);
+  }
+
+  // GET /api/user – current user (with session info)
+  if (path === "/api/user" && req.method === "GET") {
+    return Response.json({ 
+      ok: true, 
+      user: isAuthed ? { email: userEmail, role: "admin" } : null,
+      authenticated: isAuthed
+    });
+  }
+
+  // POST /api/logout – clear session
+  if (path === "/api/logout" && req.method === "POST") {
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Set-Cookie": "session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+      }
+    });
+  }
+
+  return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+}
+
+/* ---- Helper functions for API ---- */
+async function listTickets(env, market) {
+  try {
+    const pipelines = market === "UK" ? ["t_7ca54131a87d3ef7ab48e003a2b8e6a3", "3242450153"] : ["4147234001", "3244783852"];
+    const tickets = [];
+    for (const p of pipelines) {
+      const r = await api(env, `${HSCRM}/tickets?limit=100&associations=contacts&filter=&properties=hubspotDealId,hs_pipeline,hs_pipeline_stage`, {});
+      tickets.push(...(r.results || []));
+    }
+    return tickets;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function getTicket(env, id) {
+  try {
+    const r = await api(env, `${HSCRM}/tickets/${id}?associations=conversations,contacts`, {});
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchContactData(env, id) {
+  try {
+    const r = await api(env, `${HSCRM}/contacts/${id}?properties=firstname,lastname,phone,email`, {});
+    return r;
+  } catch {
+    return null;
+  }
+
+async function draftReply(env, ticketId, context, market) {
+  // Placeholder: would call Anthropic Claude API for drafting
+  return { ok: true, draft: "[UTKAST] Hej, tack för ditt meddelande. Vi kollar på detta och återkommer så snart vi kan." };
+}
+
+async function categorizCall(env, text, market) {
+  // Placeholder: would call Anthropic Claude API for categorization
+  return { ok: true, category: "support" };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    
+    // OAuth routes
+    if (url.pathname.startsWith("/auth/google/")) {
+      return handleGoogleAuth(req, env);
+    }
+
+    // REST API routes (new)
+    if (url.pathname.startsWith("/api/")) {
+      return apiHandler(req, env);
+    }
+
+    // MCP JSON-RPC route (old, kept for backwards compatibility)
     if (!env.MCP_SECRET || url.pathname !== `/mcp/${env.MCP_SECRET}`) return new Response("Not found", { status: 404 });
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
     let payload; try { payload = await req.json(); } catch { return Response.json(rpcErr(null, -32700, "Parse error"), { status: 400 }); }

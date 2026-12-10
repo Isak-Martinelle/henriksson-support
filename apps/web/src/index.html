@@ -1860,10 +1860,48 @@ renderTpl();
 route();
 
 (async () => {
-  if (!window.claude || !window.claude.use) { $("fresh").textContent = "Öppna sidan i claude.ai."; return; }
-  [mcp, sample, db, user] = await Promise.all(["mcp","sample","db","user"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null)));
-  if (user && user.id) { try { S.me = await user.id(); } catch {} }
-  if (user && user.profiles && S.me) { try { const ps = await user.profiles([S.me]); S.myName = ((ps[S.me]||{}).name || "").split(" ")[0]; } catch {} }
+  // Check if user is logged in (new OAuth flow)
+  let sessionToken = null;
+  try {
+    const userRes = await fetch("/api/user");
+    const userData = await userRes.json();
+    if (userData.authenticated && userData.user) {
+      sessionToken = document.cookie.split("; ").find(c => c.startsWith("session="))?.split("=")[1];
+    }
+  } catch {}
+
+  // If not authenticated, show login screen
+  if (!sessionToken) {
+    $("fresh").innerHTML = `
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 60px 20px;">
+        <h1 style="font-family: var(--serif); font-size: 32px; margin: 0;">Henriksson Support</h1>
+        <p style="color: var(--mute); text-align: center; max-width: 400px;">
+          Logga in med ditt @henriksson.com-konto för att komma åt support-ärenden.
+        </p>
+        <button class="pri" id="loginBtn" style="min-width: 200px;">
+          Logga in med Google
+        </button>
+      </div>
+    `;
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/auth/google/login", { method: "POST" });
+        const { authUrl } = await res.json();
+        window.location.href = authUrl;
+      } catch (e) {
+        alert("Login error: " + e.message);
+      }
+    });
+    return;
+  }
+
+  // Legacy Claude.ai support (prototyp)
+  if (window.claude && window.claude.use) {
+    [mcp, sample, db, user] = await Promise.all(["mcp","sample","db","user"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null)));
+    if (user && user.id) { try { S.me = await user.id(); } catch {} }
+    if (user && user.profiles && S.me) { try { const ps = await user.profiles([S.me]); S.myName = ((ps[S.me]||{}).name || "").split(" ")[0]; } catch {} }
+  }
+
   if (!db) { $("kbSave").disabled = true; $("kbMsg").textContent = "Fakta och svarsbank kräver inloggning."; }
   loadKb();
   if (db) { try { const q = await db.collection("automations").get(); S.autos = q.docs.map(d => ({id:d.id, ...d.data()})); } catch {} try { const q = await db.collection("autolog").get(); q.docs.forEach(d => { S.alog[d.id] = d.data(); }); } catch {} if (S.view === "automationer") renderAuto(); }
