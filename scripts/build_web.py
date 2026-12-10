@@ -13,4 +13,8 @@ for i, l in enumerate(lines):
     if l.startswith("const EN_RX = ["): lines[i] = "const EN_RX = [%s];" % rx
 out = root / "dist"; out.mkdir(exist_ok=True)
 (out / "index.html").write_text("\n".join(lines), encoding="utf-8")
+# Copy _routes.json to allow /auth/* and /api/* to pass through to Workers
+routes_file = root / "src" / "_routes.json"
+if routes_file.exists():
+    (out / "_routes.json").write_text(routes_file.read_text(encoding="utf-8"), encoding="utf-8")
 print("Byggt:", out / "index.html")
