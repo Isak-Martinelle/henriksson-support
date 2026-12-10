@@ -17,3 +17,4 @@ wrangler dev            # kräver .dev.vars med HUBSPOT_TOKEN och MCP_SECRET
 wrangler d1 migrations apply henriksson-support --remote   # nya tabeller
 wrangler deploy
 ```
+# Deployment trigger at Thu Dec 10 14:11:43 CET 2026
