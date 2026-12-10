@@ -11,6 +11,12 @@ routes = [
 [env.production.vars]
 DEFAULT_SENDER_ACTOR_ID = "A-30973180"
 GOOGLE_REDIRECT_URI = "https://support.henriksson.com/auth/google/callback"
+GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET = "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"
+TWILIO_FROM_SE = ""
+TWILIO_FROM_UK = ""
+SEND_AS_SE = "support@henriksson.com"
+SEND_AS_UK = "support@henriksson.com"
 
 [[env.production.d1_databases]]
 binding = "DB"
@@ -33,6 +39,12 @@ routes = [
 [env.staging.vars]
 DEFAULT_SENDER_ACTOR_ID = "A-30973180"
 GOOGLE_REDIRECT_URI = "https://staging.henriksson.com/auth/google/callback"
+GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET = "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"
+TWILIO_FROM_SE = ""
+TWILIO_FROM_UK = ""
+SEND_AS_SE = "support@henriksson.com"
+SEND_AS_UK = "support@henriksson.com"
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -73,10 +85,10 @@ SEND_AS_SE = "support@henriksson.com"
 SEND_AS_UK = "support@henriksson.com"
 # Google OAuth 2.0 Redirect URI (for local development)
 GOOGLE_REDIRECT_URI = "http://localhost:8787/auth/google/callback"
+GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET = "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"
 
 # Hemligheter (sätts med `wrangler secret put` eller i Cloudflare, ALDRIG i repot):
-# GOOGLE_CLIENT_ID - From Google Cloud Console
-# GOOGLE_CLIENT_SECRET - From Google Cloud Console
 # HUBSPOT_TOKEN - Private App Token from HubSpot
 # MCP_SECRET - Internal MCP protocol secret
 # TWILIO_ACCOUNT_SID - Twilio credentials
