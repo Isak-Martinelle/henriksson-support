@@ -10,8 +10,6 @@ routes = [
 
 [env.production.vars]
 DEFAULT_SENDER_ACTOR_ID = "A-30973180"
-GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET = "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"
 GOOGLE_REDIRECT_URI = "https://support.henriksson.com/auth/google/callback"
 
 [[env.production.d1_databases]]
@@ -34,8 +32,6 @@ routes = [
 
 [env.staging.vars]
 DEFAULT_SENDER_ACTOR_ID = "A-30973180"
-GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET = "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"
 GOOGLE_REDIRECT_URI = "https://staging.henriksson.com/auth/google/callback"
 
 [[env.staging.d1_databases]]
@@ -75,10 +71,15 @@ TWILIO_FROM_UK = ""
 # Mejladress som nya mejl skickas från per marknad
 SEND_AS_SE = "support@henriksson.com"
 SEND_AS_UK = "support@henriksson.com"
-# Google OAuth 2.0 (för @henriksson.com-inloggning)
-GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET = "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"
+# Google OAuth 2.0 Redirect URI (for local development)
 GOOGLE_REDIRECT_URI = "http://localhost:8787/auth/google/callback"
 
-# Hemligheter (sätts med `wrangler secret put` eller i Cloudflare, aldrig i repot):
-# HUBSPOT_TOKEN, MCP_SECRET, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, GOOGLE_SA_JSON, ANTHROPIC_API_KEY
+# Hemligheter (sätts med `wrangler secret put` eller i Cloudflare, ALDRIG i repot):
+# GOOGLE_CLIENT_ID - From Google Cloud Console
+# GOOGLE_CLIENT_SECRET - From Google Cloud Console
+# HUBSPOT_TOKEN - Private App Token from HubSpot
+# MCP_SECRET - Internal MCP protocol secret
+# TWILIO_ACCOUNT_SID - Twilio credentials
+# TWILIO_AUTH_TOKEN - Twilio credentials
+# GOOGLE_SA_JSON - Google Service Account JSON
+# ANTHROPIC_API_KEY - Anthropic API key (optional, for AI features)
