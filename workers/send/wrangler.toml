@@ -2,6 +2,55 @@ name = "henriksson-send"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 
+# Production environment (support.henriksson.com)
+[env.production]
+routes = [
+  { pattern = "support.henriksson.com/*", zone_name = "henriksson.com" }
+]
+
+[env.production.vars]
+DEFAULT_SENDER_ACTOR_ID = "A-30973180"
+GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET = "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"
+GOOGLE_REDIRECT_URI = "https://support.henriksson.com/auth/google/callback"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "henriksson-support"
+database_id = "a9bb61a0-d5b4-40bc-ae8f-c86f2be7a3d2"
+migrations_dir = "migrations"
+
+[env.production.ai]
+binding = "AI"
+
+[env.production.observability]
+enabled = true
+
+# Staging environment (staging.henriksson.com)
+[env.staging]
+routes = [
+  { pattern = "staging.henriksson.com/*", zone_name = "henriksson.com" }
+]
+
+[env.staging.vars]
+DEFAULT_SENDER_ACTOR_ID = "A-30973180"
+GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET = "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"
+GOOGLE_REDIRECT_URI = "https://staging.henriksson.com/auth/google/callback"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "henriksson-support"
+database_id = "a9bb61a0-d5b4-40bc-ae8f-c86f2be7a3d2"
+migrations_dir = "migrations"
+
+[env.staging.ai]
+binding = "AI"
+
+[env.staging.observability]
+enabled = true
+
+# Default environment for local development
 [triggers]
 crons = ["* * * * *"]
 
@@ -29,7 +78,7 @@ SEND_AS_UK = "support@henriksson.com"
 # Google OAuth 2.0 (för @henriksson.com-inloggning)
 GOOGLE_CLIENT_ID = "168970624215-5bkv5aadujqr70u82rkjj282vgk7j7b4.apps.googleusercontent.com"
 GOOGLE_CLIENT_SECRET = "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"
-GOOGLE_REDIRECT_URI = "https://support.henriksson.com/auth/google/callback"
+GOOGLE_REDIRECT_URI = "http://localhost:8787/auth/google/callback"
 
 # Hemligheter (sätts med `wrangler secret put` eller i Cloudflare, aldrig i repot):
 # HUBSPOT_TOKEN, MCP_SECRET, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, GOOGLE_SA_JSON, ANTHROPIC_API_KEY
